@@ -550,7 +550,7 @@ export const BIBLE_BOOKS: BibleBook[] = [
     osis: '1Pet',
     youVersionCode: '1PE',
     maxChapters: 5,
-    aliases: ['1 phi-e-rơ', 'i phi-e-rơ', '1 phi e rơ', '1 phê-rô', '1 phi-rơ', '1 ph', '1pr', '1pe', '1pet', '1 peter'],
+    aliases: ['1 phi-e-rơ', 'i phi-e-rơ', '1 phi e rơ', '1 phi-ơ-rơ', 'i phi-ơ-rơ', '1 phi ơ rơ', '1 phê-rô', '1 phi-rơ', '1 ph', '1pr', '1pe', '1pet', '1 peter'],
   },
   {
     number: 61,
@@ -559,7 +559,7 @@ export const BIBLE_BOOKS: BibleBook[] = [
     osis: '2Pet',
     youVersionCode: '2PE',
     maxChapters: 3,
-    aliases: ['2 phi-e-rơ', 'ii phi-e-rơ', '2 phi e rơ', '2 phê-rô', '2 phi-rơ', '2 ph', '2pr', '2pe', '2pet', '2 peter'],
+    aliases: ['2 phi-e-rơ', 'ii phi-e-rơ', '2 phi e rơ', '2 phi-ơ-rơ', 'ii phi-ơ-rơ', '2 phi ơ rơ', '2 phê-rô', '2 phi-rơ', '2 ph', '2pr', '2pe', '2pet', '2 peter'],
   },
   {
     number: 62,

@@ -18,6 +18,7 @@ export declare class BibleTooltipManager {
     private currentResult;
     private hoverTimeout;
     private hideTimeout;
+    private openedByClick;
     private provider;
     private options;
     constructor(provider: VerseProvider, options?: TooltipOptions);

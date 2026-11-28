@@ -21,6 +21,7 @@ export class BibleTooltipManager {
   private currentResult: VerseResult | null = null;
   private hoverTimeout: number | null = null;
   private hideTimeout: number | null = null;
+  private openedByClick = false;
 
   private provider: VerseProvider;
   private options: Required<TooltipOptions>;
@@ -139,21 +140,27 @@ export class BibleTooltipManager {
     refElement.addEventListener('mouseenter', () => {
       this.cancelHide();
       this.hoverTimeout = window.setTimeout(() => {
+        this.openedByClick = false;
         this.show(refElement);
       }, this.options.hoverDelay);
     });
 
     refElement.addEventListener('mouseleave', () => {
       this.cancelHover();
-      this.scheduleHide();
+      if (!this.openedByClick) {
+        this.scheduleHide();
+      }
     });
 
     // Touch / Click toggle
     refElement.addEventListener('click', (e) => {
       e.preventDefault();
-      if (this.currentTarget === refElement && this.isVisible()) {
+      this.cancelHover();
+      this.cancelHide();
+      if (this.currentTarget === refElement && this.isVisible() && this.openedByClick) {
         this.hide();
       } else {
+        this.openedByClick = true;
         this.show(refElement);
       }
     });
@@ -162,7 +169,12 @@ export class BibleTooltipManager {
     refElement.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
-        this.show(refElement);
+        if (this.currentTarget === refElement && this.isVisible() && this.openedByClick) {
+          this.hide();
+        } else {
+          this.openedByClick = true;
+          this.show(refElement);
+        }
       }
     });
   }
@@ -206,6 +218,7 @@ export class BibleTooltipManager {
     this.currentTarget?.classList.remove('vb-active');
     this.currentTarget = null;
     this.currentResult = null;
+    this.openedByClick = false;
     this.cancelHover();
     this.cancelHide();
   }

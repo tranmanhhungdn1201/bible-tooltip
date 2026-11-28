@@ -25,8 +25,10 @@ __export(index_exports, {
   SUPPORTED_VERSIONS: () => SUPPORTED_VERSIONS,
   VerseProvider: () => VerseProvider,
   findBookByAlias: () => findBookByAlias,
+  findReferences: () => findReferences,
   init: () => init,
   parseReference: () => parseReference,
+  parseReferences: () => parseReferences,
   tagContainer: () => tagContainer
 });
 module.exports = __toCommonJS(index_exports);
@@ -573,7 +575,7 @@ var BIBLE_BOOKS = [
     osis: "1Pet",
     youVersionCode: "1PE",
     maxChapters: 5,
-    aliases: ["1 phi-e-r\u01A1", "i phi-e-r\u01A1", "1 phi e r\u01A1", "1 ph\xEA-r\xF4", "1 phi-r\u01A1", "1 ph", "1pr", "1pe", "1pet", "1 peter"]
+    aliases: ["1 phi-e-r\u01A1", "i phi-e-r\u01A1", "1 phi e r\u01A1", "1 phi-\u01A1-r\u01A1", "i phi-\u01A1-r\u01A1", "1 phi \u01A1 r\u01A1", "1 ph\xEA-r\xF4", "1 phi-r\u01A1", "1 ph", "1pr", "1pe", "1pet", "1 peter"]
   },
   {
     number: 61,
@@ -582,7 +584,7 @@ var BIBLE_BOOKS = [
     osis: "2Pet",
     youVersionCode: "2PE",
     maxChapters: 3,
-    aliases: ["2 phi-e-r\u01A1", "ii phi-e-r\u01A1", "2 phi e r\u01A1", "2 ph\xEA-r\xF4", "2 phi-r\u01A1", "2 ph", "2pr", "2pe", "2pet", "2 peter"]
+    aliases: ["2 phi-e-r\u01A1", "ii phi-e-r\u01A1", "2 phi e r\u01A1", "2 phi-\u01A1-r\u01A1", "ii phi-\u01A1-r\u01A1", "2 phi \u01A1 r\u01A1", "2 ph\xEA-r\xF4", "2 phi-r\u01A1", "2 ph", "2pr", "2pe", "2pet", "2 peter"]
   },
   {
     number: 62,
@@ -663,32 +665,166 @@ function buildBibleRegex() {
   const uniqueAliases = Array.from(new Set(allAliases)).sort((a, b) => b.length - a.length);
   const aliasPattern = uniqueAliases.map(escapeRegex).join("|");
   return new RegExp(
-    `(?<=^|[^\\p{L}\\p{N}])(${aliasPattern})\\.?\\s*(\\d{1,3})(?:\\s*[:.,]\\s*(\\d{1,3})(?:\\s*[-\u2013\u2014]\\s*(\\d{1,3}))?)?(?=$|[^\\p{L}\\p{N}])`,
+    `(?<=^|[^\\p{L}\\p{N}])(${aliasPattern})\\.?\\s*(\\d{1,3})(?:\\s*[:.,]\\s*(\\d{1,3})([a-d])?(?:\\s*[-\u2013\u2014]\\s*(?:(\\d{1,3})[a-d]?|([a-d])))?)?(?=$|[^\\p{L}\\p{N}])`,
     "giu"
   );
 }
 var BIBLE_REFERENCE_REGEX = buildBibleRegex();
-function parseReference(text) {
-  const regex = new RegExp(BIBLE_REFERENCE_REGEX.source, "iu");
-  const match = regex.exec(text);
-  if (!match) return null;
-  const rawBook = match[1];
-  const book = findBookByAlias(rawBook);
+var CONTINUATION_SEP_REGEX = /^\s*([,;])\s*/;
+var CONT_CH_VERSE_COLON_REGEX = /^(\d{1,3})\s*[:.]\s*(\d{1,3})([a-d])?(?:\s*[-–—]\s*(?:(\d{1,3})[a-d]?|([a-d])))?(?=$|[^\p{L}\p{N}])/iu;
+var CONT_CH_VERSE_ANY_REGEX = /^(\d{1,3})\s*[:.,]\s*(\d{1,3})([a-d])?(?:\s*[-–—]\s*(?:(\d{1,3})[a-d]?|([a-d])))?(?=$|[^\p{L}\p{N}])/iu;
+var CONT_VERSE_ONLY_REGEX = /^(\d{1,3})([a-d])?(?:\s*[-–—]\s*(?:(\d{1,3})[a-d]?|([a-d])))?(?=$|[^\p{L}\p{N}])/iu;
+var CONT_CHAPTER_ONLY_REGEX = /^(\d{1,3})(?=$|[^\p{L}\p{N}])/u;
+function parseMatchedVerseRange(verseStartStr, verseStartSuffix, verseEndStr, verseEndSuffixOnly) {
+  const verseStart = parseInt(verseStartStr, 10);
+  if (verseStart <= 0) return null;
+  if (verseEndSuffixOnly && !verseStartSuffix) {
+    return null;
+  }
+  const verseEnd = verseEndStr ? parseInt(verseEndStr, 10) : void 0;
+  if (verseEnd !== void 0 && verseEnd < verseStart) {
+    return null;
+  }
+  return { verseStart, verseEnd };
+}
+function validateBookMatch(match) {
+  const book = findBookByAlias(match[1]);
   if (!book) return null;
   const chapter = parseInt(match[2], 10);
   if (chapter <= 0 || chapter > book.maxChapters) return null;
-  const verseStart = match[3] ? parseInt(match[3], 10) : 1;
-  const verseEnd = match[4] ? parseInt(match[4], 10) : void 0;
-  if (verseEnd !== void 0 && verseEnd < verseStart) {
-    return null;
+  if (match[3]) {
+    const range = parseMatchedVerseRange(match[3], match[4], match[5], match[6]);
+    if (!range) return null;
+    return {
+      rawText: match[0],
+      book,
+      chapter,
+      verseStart: range.verseStart,
+      verseEnd: range.verseEnd
+    };
   }
   return {
     rawText: match[0],
     book,
     chapter,
-    verseStart,
-    verseEnd
+    verseStart: 1,
+    verseEnd: void 0
   };
+}
+function findReferences(text) {
+  const results = [];
+  const regex = new RegExp(BIBLE_REFERENCE_REGEX.source, "giu");
+  const stickyBookRegex = new RegExp(BIBLE_REFERENCE_REGEX.source, "iyu");
+  let match;
+  while ((match = regex.exec(text)) !== null) {
+    const parsed = validateBookMatch(match);
+    if (!parsed) continue;
+    const start = match.index;
+    let cursor = start + match[0].length;
+    results.push({ start, end: cursor, reference: parsed });
+    const currentBook = parsed.book;
+    let currentChapter = parsed.chapter;
+    let hasVerse = Boolean(match[3]);
+    while (cursor < text.length) {
+      const sepMatch = CONTINUATION_SEP_REGEX.exec(text.slice(cursor));
+      if (!sepMatch) break;
+      const sep = sepMatch[1];
+      const afterSepIndex = cursor + sepMatch[0].length;
+      stickyBookRegex.lastIndex = afterSepIndex;
+      const nextBookMatch = stickyBookRegex.exec(text);
+      if (nextBookMatch && validateBookMatch(nextBookMatch)) {
+        break;
+      }
+      const rest = text.slice(afterSepIndex);
+      const chVerseRegex = sep === ";" ? CONT_CH_VERSE_ANY_REGEX : CONT_CH_VERSE_COLON_REGEX;
+      const chVerseMatch = chVerseRegex.exec(rest);
+      if (chVerseMatch) {
+        const nextChapter = parseInt(chVerseMatch[1], 10);
+        if (nextChapter <= 0 || nextChapter > currentBook.maxChapters) break;
+        const range = parseMatchedVerseRange(
+          chVerseMatch[2],
+          chVerseMatch[3],
+          chVerseMatch[4],
+          chVerseMatch[5]
+        );
+        if (!range) break;
+        currentChapter = nextChapter;
+        hasVerse = true;
+        const end = afterSepIndex + chVerseMatch[0].length;
+        results.push({
+          start: afterSepIndex,
+          end,
+          reference: {
+            rawText: chVerseMatch[0],
+            book: currentBook,
+            chapter: currentChapter,
+            verseStart: range.verseStart,
+            verseEnd: range.verseEnd
+          }
+        });
+        cursor = end;
+        continue;
+      }
+      if (hasVerse && sep === ",") {
+        const verseMatch = CONT_VERSE_ONLY_REGEX.exec(rest);
+        if (verseMatch) {
+          const range = parseMatchedVerseRange(
+            verseMatch[1],
+            verseMatch[2],
+            verseMatch[3],
+            verseMatch[4]
+          );
+          if (!range) break;
+          const end = afterSepIndex + verseMatch[0].length;
+          results.push({
+            start: afterSepIndex,
+            end,
+            reference: {
+              rawText: verseMatch[0],
+              book: currentBook,
+              chapter: currentChapter,
+              verseStart: range.verseStart,
+              verseEnd: range.verseEnd
+            }
+          });
+          cursor = end;
+          continue;
+        }
+      }
+      if (!hasVerse && sep === ";") {
+        const chMatch = CONT_CHAPTER_ONLY_REGEX.exec(rest);
+        if (chMatch) {
+          const nextChapter = parseInt(chMatch[1], 10);
+          if (nextChapter <= 0 || nextChapter > currentBook.maxChapters) break;
+          currentChapter = nextChapter;
+          const end = afterSepIndex + chMatch[0].length;
+          results.push({
+            start: afterSepIndex,
+            end,
+            reference: {
+              rawText: chMatch[0],
+              book: currentBook,
+              chapter: currentChapter,
+              verseStart: 1,
+              verseEnd: void 0
+            }
+          });
+          cursor = end;
+          continue;
+        }
+      }
+      break;
+    }
+    regex.lastIndex = cursor;
+  }
+  return results;
+}
+function parseReferences(text) {
+  return findReferences(text).map((m) => m.reference);
+}
+function parseReference(text) {
+  const matches = findReferences(text);
+  return matches.length > 0 ? matches[0].reference : null;
 }
 var DEFAULT_EXCLUDE_SELECTORS = [
   "a",
@@ -729,29 +865,17 @@ function tagContainer(container, options = {}) {
     textNodes.push(currentNode);
   }
   const taggedElements = [];
-  const regex = new RegExp(BIBLE_REFERENCE_REGEX.source, "giu");
   for (const textNode of textNodes) {
     const text = textNode.nodeValue;
     if (!text) continue;
-    regex.lastIndex = 0;
-    let match;
+    const matches = findReferences(text);
+    if (matches.length === 0) continue;
     let lastIndex = 0;
     const fragment = document.createDocumentFragment();
-    let hasMatches = false;
-    while ((match = regex.exec(text)) !== null) {
-      const matchedString = match[0];
-      const matchIndex = match.index;
-      const rawBook = match[1];
-      const book = findBookByAlias(rawBook);
-      if (!book) continue;
-      const chapter = parseInt(match[2], 10);
-      if (chapter <= 0 || chapter > book.maxChapters) continue;
-      const verseStart = match[3] ? parseInt(match[3], 10) : 1;
-      const verseEnd = match[4] ? parseInt(match[4], 10) : void 0;
-      if (verseEnd !== void 0 && verseEnd < verseStart) continue;
-      hasMatches = true;
-      if (matchIndex > lastIndex) {
-        fragment.appendChild(document.createTextNode(text.substring(lastIndex, matchIndex)));
+    for (const { start, end, reference } of matches) {
+      const { book, chapter, verseStart, verseEnd, rawText } = reference;
+      if (start > lastIndex) {
+        fragment.appendChild(document.createTextNode(text.substring(lastIndex, start)));
       }
       const refSpan = document.createElement("span");
       refSpan.className = className;
@@ -767,18 +891,16 @@ function tagContainer(container, options = {}) {
       if (verseEnd !== void 0) {
         refSpan.dataset.vbVerseEnd = String(verseEnd);
       }
-      refSpan.dataset.vbRawText = matchedString;
-      refSpan.textContent = matchedString;
+      refSpan.dataset.vbRawText = rawText;
+      refSpan.textContent = rawText;
       fragment.appendChild(refSpan);
       taggedElements.push(refSpan);
-      lastIndex = matchIndex + matchedString.length;
+      lastIndex = end;
     }
-    if (hasMatches) {
-      if (lastIndex < text.length) {
-        fragment.appendChild(document.createTextNode(text.substring(lastIndex)));
-      }
-      textNode.parentNode?.replaceChild(fragment, textNode);
+    if (lastIndex < text.length) {
+      fragment.appendChild(document.createTextNode(text.substring(lastIndex)));
     }
+    textNode.parentNode?.replaceChild(fragment, textNode);
   }
   return taggedElements;
 }
@@ -944,6 +1066,7 @@ var BibleTooltipManager = class {
     this.currentResult = null;
     this.hoverTimeout = null;
     this.hideTimeout = null;
+    this.openedByClick = false;
     this.provider = provider;
     this.options = {
       theme: options.theme || "auto",
@@ -1035,25 +1158,36 @@ var BibleTooltipManager = class {
     refElement.addEventListener("mouseenter", () => {
       this.cancelHide();
       this.hoverTimeout = window.setTimeout(() => {
+        this.openedByClick = false;
         this.show(refElement);
       }, this.options.hoverDelay);
     });
     refElement.addEventListener("mouseleave", () => {
       this.cancelHover();
-      this.scheduleHide();
+      if (!this.openedByClick) {
+        this.scheduleHide();
+      }
     });
     refElement.addEventListener("click", (e) => {
       e.preventDefault();
-      if (this.currentTarget === refElement && this.isVisible()) {
+      this.cancelHover();
+      this.cancelHide();
+      if (this.currentTarget === refElement && this.isVisible() && this.openedByClick) {
         this.hide();
       } else {
+        this.openedByClick = true;
         this.show(refElement);
       }
     });
     refElement.addEventListener("keydown", (e) => {
       if (e.key === "Enter" || e.key === " ") {
         e.preventDefault();
-        this.show(refElement);
+        if (this.currentTarget === refElement && this.isVisible() && this.openedByClick) {
+          this.hide();
+        } else {
+          this.openedByClick = true;
+          this.show(refElement);
+        }
       }
     });
   }
@@ -1090,6 +1224,7 @@ var BibleTooltipManager = class {
     this.currentTarget?.classList.remove("vb-active");
     this.currentTarget = null;
     this.currentResult = null;
+    this.openedByClick = false;
     this.cancelHover();
     this.cancelHide();
   }
@@ -1334,7 +1469,9 @@ function init(config = {}) {
 if (typeof window !== "undefined") {
   window.VietnameseBibleTooltip = {
     init,
+    findReferences,
     parseReference,
+    parseReferences,
     tagContainer,
     VerseProvider,
     BibleTooltipManager,

@@ -1,5 +1,5 @@
 import { BIBLE_BOOKS, findBookByAlias, type BibleBook } from './books';
-import { parseReference, tagContainer, type ParsedReference, type TaggingOptions } from './parser';
+import { findReferences, parseReference, parseReferences, tagContainer, type ParsedReference, type ReferenceMatch, type TaggingOptions } from './parser';
 import { VerseProvider, SUPPORTED_VERSIONS, type ProviderOptions, type VerseQuery, type VerseResult, type CustomVerseFetcher, type BibleVersionInfo } from './provider';
 import { BibleTooltipManager, type TooltipOptions } from './tooltip';
 export interface VietnameseBibleTooltipConfig extends ProviderOptions, TooltipOptions, TaggingOptions {
@@ -24,5 +24,5 @@ export interface VietnameseBibleTooltipInstance {
  * Initializes Vietnamese Bible Tooltip on the current page
  */
 export declare function init(config?: VietnameseBibleTooltipConfig): VietnameseBibleTooltipInstance;
-export { BIBLE_BOOKS, findBookByAlias, parseReference, tagContainer, VerseProvider, BibleTooltipManager, SUPPORTED_VERSIONS, };
-export type { BibleBook, BibleVersionInfo, ParsedReference, TaggingOptions, VerseQuery, VerseResult, CustomVerseFetcher, ProviderOptions, TooltipOptions, };
+export { BIBLE_BOOKS, findBookByAlias, findReferences, parseReference, parseReferences, tagContainer, VerseProvider, BibleTooltipManager, SUPPORTED_VERSIONS, };
+export type { BibleBook, BibleVersionInfo, ParsedReference, ReferenceMatch, TaggingOptions, VerseQuery, VerseResult, CustomVerseFetcher, ProviderOptions, TooltipOptions, };

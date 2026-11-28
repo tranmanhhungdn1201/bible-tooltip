@@ -1,5 +1,13 @@
 import { BIBLE_BOOKS, findBookByAlias, type BibleBook } from './books';
-import { parseReference, tagContainer, type ParsedReference, type TaggingOptions } from './parser';
+import {
+  findReferences,
+  parseReference,
+  parseReferences,
+  tagContainer,
+  type ParsedReference,
+  type ReferenceMatch,
+  type TaggingOptions,
+} from './parser';
 import {
   VerseProvider,
   SUPPORTED_VERSIONS,
@@ -126,7 +134,9 @@ export function init(config: VietnameseBibleTooltipConfig = {}): VietnameseBible
 export {
   BIBLE_BOOKS,
   findBookByAlias,
+  findReferences,
   parseReference,
+  parseReferences,
   tagContainer,
   VerseProvider,
   BibleTooltipManager,
@@ -137,6 +147,7 @@ export type {
   BibleBook,
   BibleVersionInfo,
   ParsedReference,
+  ReferenceMatch,
   TaggingOptions,
   VerseQuery,
   VerseResult,
@@ -149,7 +160,9 @@ export type {
 if (typeof window !== 'undefined') {
   (window as unknown as { VietnameseBibleTooltip: unknown }).VietnameseBibleTooltip = {
     init,
+    findReferences,
     parseReference,
+    parseReferences,
     tagContainer,
     VerseProvider,
     BibleTooltipManager,
